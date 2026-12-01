@@ -12,10 +12,10 @@
        component.set("v.isSubmitting", false);
         
         var status = component.get("v.status");
-        // Forward-only check again on Save, in case the picker was changed some other way.
-        var backwardOnSave = helper.backwardMoveMessage(component.get("v.originalStatus"), status);
-        if (backwardOnSave) {
-            helper.toastMsg('Error', backwardOnSave, 'error');
+        // Booked lead: status cannot be changed - checked again on Save.
+        var bookedOnSave = helper.bookedLockMessage(component.get("v.originalStatus"), status);
+        if (bookedOnSave) {
+            helper.toastMsg('Error', bookedOnSave, 'error');
             return;
         }
         var recordId = component.get("v.recordId");
@@ -240,12 +240,12 @@
         if (!status) {
             status = event.getSource().get("v.value");
         }
-        // Forward-only (2026-12-01): a status before the lead's current one is refused at once
-        // and the picker goes back to the current status.
+        // Booked lead (2026-12-01): any other status is refused at once
+        // and the picker goes back to Booked.
         var original = component.get("v.originalStatus");
-        var backward = helper.backwardMoveMessage(original, status);
-        if (backward) {
-            helper.toastMsg('Error', backward, 'error');
+        var bookedLock = helper.bookedLockMessage(original, status);
+        if (bookedLock) {
+            helper.toastMsg('Error', bookedLock, 'error');
             component.set("v.status", original);
             window.setTimeout($A.getCallback(function() {
                 component.set("v.SVStatus", original);

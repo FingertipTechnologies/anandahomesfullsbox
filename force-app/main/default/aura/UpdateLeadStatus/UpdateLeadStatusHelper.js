@@ -75,6 +75,38 @@
         $A.enqueueAction(action);
     },
     
+    // Lead journey order (2026-12-01). Statuses with the same number are interchangeable
+    // (RNR <-> Follow Up). Unqualified / Closed Lost are exits: they can be chosen from any
+    // status and are not part of the order.
+    STATUS_ORDER: {
+        'New Enquiry': 1,
+        'Pre Sales RNR': 2,
+        'Pre Sales Follow Up': 2,
+        'Pre Sales Prospect': 3,
+        'New Sales Enquiry': 4,
+        'Sales RNR': 5,
+        'Sales Follow up': 5,
+        'Sales Prospect': 6,
+        'Site Visit Scheduled': 7,
+        'Site Visit Completed': 8,
+        'Cost Sheet Preparation': 9,
+        'Booked': 10
+    },
+
+    // Returns an error message when moving from -> to goes backward in the journey, else null.
+    backwardMoveMessage: function(fromStatus, toStatus) {
+        if (!fromStatus || !toStatus || fromStatus === toStatus) return null;
+        var fromRank = this.STATUS_ORDER[fromStatus];
+        var toRank = this.STATUS_ORDER[toStatus];
+        if (fromRank === undefined || toRank === undefined) return null; // exits / unknown values
+        // A revisit after a completed site visit is a normal step, not a backward move.
+        if (fromStatus === 'Site Visit Completed' && toStatus === 'Site Visit Scheduled') return null;
+        if (toRank < fromRank) {
+            return 'The lead is already at "' + fromStatus + '". It cannot be moved back to "' + toStatus + '".';
+        }
+        return null;
+    },
+
     navigateToRecord: function(recordId) {
         var navEvt = $A.get("e.force:navigateToSObject");
         navEvt.setParams({

@@ -12,6 +12,12 @@
        component.set("v.isSubmitting", false);
         
         var status = component.get("v.status");
+        // Forward-only check again on Save, in case the picker was changed some other way.
+        var backwardOnSave = helper.backwardMoveMessage(component.get("v.originalStatus"), status);
+        if (backwardOnSave) {
+            helper.toastMsg('Error', backwardOnSave, 'error');
+            return;
+        }
         var recordId = component.get("v.recordId");
         var closedLostReason = component.get("v.closedLostReason");
         var unQualifiedReason = component.get("v.UnqualifiedReason");
@@ -233,6 +239,18 @@
         var status = event.getParam("value");
         if (!status) {
             status = event.getSource().get("v.value");
+        }
+        // Forward-only (2026-12-01): a status before the lead's current one is refused at once
+        // and the picker goes back to the current status.
+        var original = component.get("v.originalStatus");
+        var backward = helper.backwardMoveMessage(original, status);
+        if (backward) {
+            helper.toastMsg('Error', backward, 'error');
+            component.set("v.status", original);
+            window.setTimeout($A.getCallback(function() {
+                component.set("v.SVStatus", original);
+            }), 0);
+            return;
         }
         component.set("v.status", status);
     },

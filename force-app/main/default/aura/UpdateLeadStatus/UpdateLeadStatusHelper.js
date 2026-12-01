@@ -10,6 +10,14 @@
         toastEvent.fire();
     },
 
+    // Translate a raw platform access error into a friendly message.
+    mapLeadAccessError : function (msg) {
+        if (msg && /INSUFFICIENT_ACCESS_OR_READONLY|insufficient access/i.test(msg)) {
+            return "You don't have edit access to this lead. Please contact your administrator.";
+        }
+        return msg;
+    },
+
     // Apex call to create the Follow-up record added new comment 
     createFollowUp : function(component, followUpRecord,myRecordId, callback) {
         //alert('createFollowUp');
@@ -89,12 +97,12 @@
                 // Lead Details
                 var lead = result.leadRecord;
                 component.set("v.status", lead.Lead_Status__c);
+                component.set("v.originalStatus", lead.Lead_Status__c);
                 component.set("v.recordTypeName", lead.RecordType.Name);
                 //Added By Pattu
                 component.set("v.leadProject", lead.Allocated_Project__c);
 
-                // Picklists
-                component.set("v.Subject", result.subjectList);
+                // Picklists (Subject is a free-text input, nothing to load)
                 component.set("v.UnqualifiedReasonList", result.unqualifiedReasonList);
                 component.set("v.ProjectList", result.projectList);
                 component.set("v.closedLostReasonList", result.closedLostReasonList);

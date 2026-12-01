@@ -1,5 +1,12 @@
 public class followUpController { // Updated: 2026-04-01 12:00  
     
+    // NEW: true when the running user's profile is Pre-Sales Executive
+    @AuraEnabled(cacheable=true)
+    public static Boolean isPreSalesExecutive() {
+        String profileName = [SELECT Profile.Name FROM User WHERE Id = :UserInfo.getUserId() LIMIT 1].Profile.Name;
+        return profileName == 'Pre-Sales Executive';
+    }
+    
     @AuraEnabled
     public static List<Follow_Up__c> getFollowUpDetails(String leadId) {
         // Fetch only the current user's Scheduled follow-ups for this Lead
@@ -55,7 +62,7 @@ public class followUpController { // Updated: 2026-04-01 12:00
         // Create a new Follow-up record
         Follow_up__c followUp = new Follow_up__c(
             Scheduled_Date__c = ISTScheduledDate,
-            Subject__c = (String) followUpMap.get('Subject__c'),
+            Followup_Subject__c = (String) followUpMap.get('Followup_Subject__c'),
             Comments__c = (String) followUpMap.get('Comments__c'),
             Description__c = (String) followUpMap.get('Description__c'),
             CLead__c = LeadIds,
@@ -65,9 +72,9 @@ public class followUpController { // Updated: 2026-04-01 12:00
         try{
             // Insert the Follow-up record
             insert followUp;
-            // Added by karthik 10-11-25 to Update Lead's last note
+            // updated by ankita 28-10-2026 to Update Lead's last note
             if (!String.isBlank(followupComment)) {
-                AddNoteController.updateLastNote(LeadIds, followupComment);
+                AddNoteController.updateLastNote(LeadIds, followupComment, 'Follow Up Remark');
             }
         }catch(exception e){
             system.debug('An error occurred: ' + e.getMessage());
@@ -134,14 +141,41 @@ public class followUpController { // Updated: 2026-04-01 12:00
         if (String.isNotBlank(channelPartnerId)) {
             siteVisit.Channel_Partner__c = channelPartnerId;
         }
+        
+         Lead__c relatedLead;
+        if (String.isNotBlank(siteVisit.CLead__c)) {
+            List<Lead__c> leads = [ SELECT Id, OwnerId, Lead_Status__c FROM Lead__c WHERE Id = :siteVisit.CLead__c LIMIT 1 ];
 
-        // Assign Site Visit to the same owner as the Lead
-        if (String.isNotBlank(leadOwnerId)) {
+            if (!leads.isEmpty()) {
+                relatedLead = leads[0];
+            }
+        }
+         if (String.isNotBlank(leadOwnerId)) {
             siteVisit.OwnerId = leadOwnerId;
+        } else if (relatedLead != null && relatedLead.OwnerId != null) {
+            siteVisit.OwnerId = relatedLead.OwnerId;
         }
 
+
+        // Assign Site Visit to the same owner as the Lead
+     /*   if (String.isNotBlank(leadOwnerId)) {
+            siteVisit.OwnerId = leadOwnerId;
+        } else if (String.isNotBlank(siteVisit.CLead__c)) {
+            List<Lead__c> lds = [SELECT id, OwnerId FROM Lead__c WHERE Id = :siteVisit.CLead__c LIMIT 1];
+            if (!lds.isEmpty() && lds[0].OwnerId != null) {
+                siteVisit.OwnerId = lds[0].OwnerId;
+            }
+            
+        }*/
+        
+           
         try {
             insert siteVisit;
+            if (relatedLead != null) {
+            relatedLead.Lead_Status__c = 'Site Visit Scheduled';
+            update relatedLead;
+        }
+
         } catch (Exception e) {
             System.debug('An error occurred: ' + e.getMessage());
             throw new AuraHandledException('Failed to create Site Visit: ' + e.getMessage());
@@ -158,18 +192,10 @@ public class followUpController { // Updated: 2026-04-01 12:00
         return ld;
     }
     
-    @AuraEnabled
-    public static List<string> fetchSubject(){
-        List<String> pickListValuesList= new List<String>();
-        Schema.DescribeFieldResult fieldResult = Follow_up__c.Subject__c.getDescribe();
-        List<Schema.PicklistEntry> ple = fieldResult.getPicklistValues();
-        for( Schema.PicklistEntry pickListVal : ple){
-            pickListValuesList.add(pickListVal.getLabel());
-        }
-        system.debug('pickListValuesList '+pickListValuesList);
-        return pickListValuesList;
-    }
-    
+    // The follow-up subject is stored in Follow_up__c.Followup_Subject__c, a free-text field (the old
+    // Subject__c picklist is no longer used). The forms render a text input, so there is no list
+    // of values to fetch.
+
     @AuraEnabled
     public static List<string> fetchProjectList(){
         List<String> pickListValuesList= new List<String>();
@@ -209,7 +235,6 @@ public class followUpController { // Updated: 2026-04-01 12:00
     //added by karthik 06-11
     public class InitDataWrapper {
         @AuraEnabled public Lead__c leadRecord { get; set; }
-        @AuraEnabled public List<String> subjectList { get; set; }
         @AuraEnabled public List<String> unqualifiedReasonList { get; set; }
         @AuraEnabled public List<String> projectList { get; set; }
         @AuraEnabled public List<String> closedLostReasonList { get; set; }
@@ -228,8 +253,7 @@ public class followUpController { // Updated: 2026-04-01 12:00
                        
             }
         
-        // Fetch picklists
-        wrapper.subjectList = getPicklistValues(Follow_up__c.Subject__c);
+        // Fetch picklists (Followup_Subject__c is free text and has no values to fetch)
         wrapper.unqualifiedReasonList = getPicklistValues(Lead__c.Unqualified_Reason__c);
         wrapper.projectList = getPicklistValues(Site_Visit__c.Project__c);
         wrapper.closedLostReasonList = getPicklistValues(Lead__c.Closed_Lost_Reason__c);
@@ -287,5 +311,42 @@ public class followUpController { // Updated: 2026-04-01 12:00
     public static Site_Visit__c fetchSiteVisitDetails(String recordId) {
         if (String.isBlank(recordId)) return null;
         return [SELECT Id, Date__c, CLead__c, OwnerId FROM Site_Visit__c WHERE Id = :recordId LIMIT 1];
+
     }
+    
+    // Added by Ankita: Update Lead Last Note after Site Visit completion
+       @AuraEnabled
+    public static void updateCheckoutRemarkLastNote(Id siteVisitId) {
+        List<Site_Visit__c> visits = [
+            SELECT Id, CLead__c, Checkout_Remarks__c 
+            FROM Site_Visit__c 
+            WHERE Id = :siteVisitId 
+            LIMIT 1
+        ];
+
+        if (visits.isEmpty()) {
+            throw new AuraHandledException('Site Visit record was not found.');
+        }
+
+        Site_Visit__c sv = visits[0];
+
+        if (sv.CLead__c == null) {
+            throw new AuraHandledException('No related Lead was found for this Site Visit.');
+        }
+
+        // 1. Advance the Lead status to 'Site Visit Completed' FIRST
+        Lead__c ld = [SELECT Id, Lead_Status__c FROM Lead__c WHERE Id = :sv.CLead__c LIMIT 1];
+        ld.Lead_Status__c = 'Site Visit Completed';
+        ld.Site_Visit_Done__c = 'Yes';
+        update ld;
+
+        // 2. Add checkout remark - now it will capture [Site Visit Completed]!
+        if (String.isNotBlank(sv.Checkout_Remarks__c)) {
+            AddNoteController.updateLastNote(
+                String.valueOf(sv.CLead__c),
+                sv.Checkout_Remarks__c
+            );
+        }
+    }
+
 }

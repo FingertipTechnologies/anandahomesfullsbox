@@ -35,6 +35,7 @@
         // Get Follow-up input values safely
         var followupDateTime = component.find("followupDateTime") ? component.find("followupDateTime").get("v.value") : null;
         var followupSubject = component.find("followupSubject") ? component.find("followupSubject").get("v.value") : null;
+        followupSubject = followupSubject ? followupSubject.trim() : followupSubject; // free-text field
         var followupRemark = component.find("followupRemark") ? component.find("followupRemark").get("v.value") : null;
 
         // Site Visit inputs
@@ -96,7 +97,8 @@
         
         // Proceed — Lead update logic wrapped so it can run directly for terminal
         // statuses (Unqualified / Closed Lost / Booked) where the Lead trigger
-        // cascades open Site Visits to Cancelled and open Follow-ups to Missed.
+        // cascades open Site Visits to Cancelled, and for Unqualified / Closed
+        // Lost also cancels open (Pending/Scheduled) Follow-ups.
         var proceedWithUpdate = function() {
             var leadRecord = {
                 sobjectType: 'Lead',
@@ -114,7 +116,7 @@
                 var st = resp.getState();
                 if (st !== "SUCCESS") {
                     var errs = resp.getError();
-                    helper.toastMsg('Error', (errs && errs[0] && errs[0].message) ? errs[0].message : 'Error updating Lead.', 'error');
+                    helper.toastMsg('Error', helper.mapLeadAccessError((errs && errs[0] && errs[0].message) ? errs[0].message : 'Error updating Lead.'), 'error');
                     component.set("v.isSubmitting", false);
                     return;
                 }
@@ -129,7 +131,7 @@
                 var followUpRecord = {
                     sobjectType: 'Follow_up__c',
                     Scheduled_Date__c: followupDateTime,
-                    Subject__c: followupSubject,
+                    Followup_Subject__c: followupSubject,
                     Comments__c: followupRemark
                 };
 
@@ -194,8 +196,8 @@
 
         // Only block on an existing Scheduled Follow-up when we would be
         // creating a new one. For terminal statuses (Unqualified / Closed Lost /
-        // Booked) the Lead trigger marks the open Follow-up as Missed, so skip
-        // the block — mirrors how Site Visits are already handled.
+        // Booked) no new Follow-up is created — the Lead trigger cancels open
+        // Follow-ups for Unqualified / Closed Lost — so skip the block.
         if (followupExpected) {
             helper.checkExistingFollowup(component, recordId, function(res) {
                 if (res.exists) {
@@ -220,7 +222,7 @@
         const errors = event.getParam("error");
         //alert('hello');
         //alert(JSON.stringify(errors));
-        helper.toastMsg('Error', errors.message, 'error'); // Show error message
+        helper.toastMsg('Error', helper.mapLeadAccessError(errors.message), 'error'); // Show error message
     },
 
     closeModel: function(component, event, helper) {

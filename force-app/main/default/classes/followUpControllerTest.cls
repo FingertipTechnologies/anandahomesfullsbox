@@ -31,7 +31,7 @@ public class followUpControllerTest {
             '{' +
             '"sobjectType": "Follow_up__c",' +
             '"Scheduled_Date__c": "' + system.now() + '",' +
-            '"Subject__c": "' + 'test' + '",' +
+            '"Followup_Subject__c": "' + 'test' + '",' +
             '"Comments__c": "' + 'test' + '",' +
             '"Description__c": "' + 'test' + '"' +
             '}';
@@ -62,7 +62,6 @@ public class followUpControllerTest {
         followUpController.fetchLeadDetails(null);
         followUpController.fetchLeadDetails(lead.Id);
 
-        followUpController.fetchSubject();
         followUpController.fetchUnqualifiedReasonList();
         followUpController.fetchProjectList();
         followUpController.fetchClosedLostReasonList();
@@ -103,48 +102,7 @@ public class followUpControllerTest {
         followUpController.fetchSiteVisitDetails(sv.Id);
     }
 
-    @isTest
-    static void testUpdateLatestFollowupSubject() {
-
-        // Create Lead
-        Lead__c l = new Lead__c(
-            Name__c = 'Test Followup Subject Lead',
-            Phone__c = '9000000000',
-            Secondary_Phone__c = '9888888888'
-        );
-        insert l;
-
-        // Create Follow up with Scheduled status
-        Follow_up__c fu = new Follow_up__c(
-            CLead__c = l.Id,
-            Status__c = 'Scheduled',
-            Subject__c = 'Initial Discussion',
-            Comments__c = 'Hello',
-            Scheduled_Date__c = System.now().addDays(1),
-            Mode_of_Communication__c = 'Whatsapp'
-        );
-        insert fu;
-
-        // Update Follow up to Completed — validation rules require Completed Date & Call Duration
-        fu.Status__c = 'Completed';
-        fu.Subject__c = 'Important Call';
-        // Completed_Date must not be earlier than Scheduled_Date (Completed_Date_after_the_Schedule_Date rule)
-        fu.Completed_Date__c = System.now().addDays(2);
-        fu.Call_Duration_In_Mins__c = 5;
-
-        Test.startTest();
-        update fu;
-        Test.stopTest();
-
-        // Verify Lead updated
-        Lead__c updatedLead = [SELECT Latest_Followup_Subject__c FROM Lead__c WHERE Id = :l.Id];
-
-        System.assertEquals(
-            'Important Call',
-            updatedLead.Latest_Followup_Subject__c,
-            'Latest followup subject should be updated on Lead'
-        );
-    }
+    
 
     /** Covers fetchInitData with null recordId — leadRecord stays null but picklists still populated. */
     @isTest
@@ -155,7 +113,6 @@ public class followUpControllerTest {
 
         System.assertNotEquals(null, wrapper, 'Wrapper should not be null');
         System.assertEquals(null, wrapper.leadRecord, 'leadRecord should remain null when recordId is null');
-        System.assertNotEquals(null, wrapper.subjectList, 'subjectList should be populated');
         System.assertNotEquals(null, wrapper.projectList, 'projectList should be populated');
     }
 
@@ -174,7 +131,7 @@ public class followUpControllerTest {
             '{' +
             '"sobjectType": "Follow_up__c",' +
             '"Scheduled_Date__c": "not-a-date",' +
-            '"Subject__c": "test",' +
+            '"Followup_Subject__c": "test",' +
             '"Comments__c": "test",' +
             '"Description__c": "test"' +
             '}';
@@ -294,5 +251,59 @@ public class followUpControllerTest {
             System.assert(true, 'Exercised not-found path');
         }
         Test.stopTest();
+    }
+        //added by ankita 29-10-2026
+    @IsTest
+    static void testCheckoutRemarkAppendedToLeadLastNote() {
+        String validProject = Schema.SObjectType.Site_Visit__c.fields.Project__c.getPicklistValues()[0].getValue();
+
+        // 1. Populate required fields: Name__c and Phone__c
+        Lead__c leadRecord = new Lead__c(
+            Name__c = 'Test Checkout Lead',
+            Phone__c = '9876543210',
+            Lead_Status__c = 'Site Visit Scheduled',
+            Last_Note__c = 'Existing note'
+        );
+        insert leadRecord;
+
+        Site_Visit__c visit = new Site_Visit__c(
+            CLead__c = leadRecord.Id,
+            Status__c = 'Completed',
+            Project__c = validProject,
+            Date__c = System.now(),
+            Checkout_Remarks__c = 'Customer requested a follow-up call'
+        );
+        insert visit;
+
+        Test.startTest();
+        followUpController.updateCheckoutRemarkLastNote(
+            String.valueOf(visit.Id)
+        );
+        Test.stopTest();
+
+        Lead__c updatedLead = [
+            SELECT Last_Note__c, Lead_Status__c
+            FROM Lead__c
+            WHERE Id = :leadRecord.Id
+        ];
+
+        System.assert(
+            updatedLead.Last_Note__c.contains(
+                'Customer requested a follow-up call'
+            ),
+            'Checkout Remark should be appended to Last Note.'
+        );
+
+        System.assert(
+            updatedLead.Last_Note__c.contains('Existing note'),
+            'Existing Last Note should be preserved.'
+        );
+
+        // Verifies Lead Status also advanced to 'Site Visit Completed'
+        System.assertEquals(
+            'Site Visit Completed',
+            updatedLead.Lead_Status__c,
+            'Lead status should be updated to Site Visit Completed.'
+        );
     }
 }

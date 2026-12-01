@@ -5,9 +5,9 @@
     <aura:attribute name="isSubmitting" type="Boolean" default="false"/>
     <aura:attribute name="SVStatus" type="string" />
     <aura:attribute name="status" type="string" />
+    <aura:attribute name="originalStatus" type="string" />
     <aura:attribute name="recordTypeName" type="string" />
     <aura:attribute name="statusOptions" type="list"/>
-    <aura:attribute name="Subject" type="list"/>
     <aura:attribute name="UnqualifiedReasonList" type="list"/>
     <aura:attribute name="UnqualifiedReason" type="string"/>
     <!-- Added By Pattu -->
@@ -229,19 +229,16 @@
             />
         </div>
         
-        <!-- Subject -->
+        <!-- Subject (free text) -->
         <div class="slds-m-bottom_small">
-            <lightning:select 
-                name="status" 
-                aura:id="followupSubject" 
-                label="Subject" 
+            <lightning:input
+                type="text"
+                name="subject"
+                aura:id="followupSubject"
+                label="Subject"
+                maxlength="255"
                 required="true"
-            >
-                <option value="">-- Select --</option>
-                <aura:iteration items="{!v.Subject}" var="opt">
-                    <option value="{!opt}">{!opt}</option>
-                </aura:iteration>
-            </lightning:select>
+            />
         </div>
         
         <!-- Remarks -->

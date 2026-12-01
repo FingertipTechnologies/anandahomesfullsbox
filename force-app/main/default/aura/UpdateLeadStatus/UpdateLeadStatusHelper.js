@@ -75,10 +75,10 @@
         $A.enqueueAction(action);
     },
     
-    // A Booked lead's status cannot be changed (2026-12-01). Returns the error message, else null.
+    // A lead cannot be set to Booked from this component (2026-12-01). Returns the error message, else null.
     bookedLockMessage: function(fromStatus, toStatus) {
-        if (fromStatus === 'Booked' && toStatus && toStatus !== 'Booked') {
-            return 'This lead is Booked. Its status cannot be changed.';
+        if (toStatus === 'Booked' && fromStatus !== 'Booked') {
+            return 'Lead status cannot be changed to Booked from here.';
         }
         return null;
     },

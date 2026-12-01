@@ -12,7 +12,7 @@
        component.set("v.isSubmitting", false);
         
         var status = component.get("v.status");
-        // Booked lead: status cannot be changed - checked again on Save.
+        // Booked cannot be chosen here - checked again on Save.
         var bookedOnSave = helper.bookedLockMessage(component.get("v.originalStatus"), status);
         if (bookedOnSave) {
             helper.toastMsg('Error', bookedOnSave, 'error');
@@ -240,8 +240,8 @@
         if (!status) {
             status = event.getSource().get("v.value");
         }
-        // Booked lead (2026-12-01): any other status is refused at once
-        // and the picker goes back to Booked.
+        // Booked cannot be chosen here (2026-12-01): refused at once
+        // and the picker goes back to the current status.
         var original = component.get("v.originalStatus");
         var bookedLock = helper.bookedLockMessage(original, status);
         if (bookedLock) {
